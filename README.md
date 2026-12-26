@@ -9,13 +9,34 @@ A mod for Pokémon Pokopia on Recompia. It tells you **when a legendary Pokémon
 
 ## Install
 
-1. Put `legendary_tracker-<version>.pkmod` in Recompia's `mods` folder.
-2. In the launcher, open **Mods** and allow the mod's code.
+1. In the launcher, open **Mods** and install **Legendary Tracker** from the list. Or download `legendary_tracker-<version>.pkmod` from the [latest release](https://github.com/AlphaRyz3/RecompiaLegendaryTracker/releases/latest) and put it in Recompia's `mods` folder.
+2. Allow the mod's code when the launcher asks.
 3. Start the game and load your save.
+4. In the game's **Settings > Mods**, tick the dolls you own.
+
+## How to find a legendary
+
+The game picks each Dream Island from a hidden number, the _seed_. **You get a new seed every time you change area** or load your save, and each flight moves it on by one step. So you don't have to fly and hope: change area until the panel shows a legendary a few flights away.
+
+**1. Look at the panel.** Here the seed is bad: Cresselia only shows up on flight 36.
+
+![The panel says that Cresselia is only on flight 36](https://raw.githubusercontent.com/AlphaRyz3/RecompiaLegendaryTracker/main/docs/1-bad-seed.jpg)
+
+**2. Go to another area.** The quickest way is the main menu, then return home, then your house in the other area.
+
+![The game asks to confirm the trip to the other area](https://raw.githubusercontent.com/AlphaRyz3/RecompiaLegendaryTracker/main/docs/2-change-area.jpg)
+
+**3. Check again.** The new seed is good: one flight with any doll, then the Butterfree one. If it is not, change area again.
+
+![The panel says to take one flight, then fly with Butterfree](https://raw.githubusercontent.com/AlphaRyz3/RecompiaLegendaryTracker/main/docs/3-new-seed.jpg)
+
+**4. Fly.** From now on, stay in that area and don't close the game, or the seed changes. The legendary is in the deepest room of the cave.
 
 ## Use
 
 Press **F7** to switch between the full panel, one line and hidden.
+
+![The one-line view](https://raw.githubusercontent.com/AlphaRyz3/RecompiaLegendaryTracker/main/docs/one-line.jpg)
 
 The settings are in the launcher's **Mods** page and in the game's **Settings > Mods**, and change at once while you play:
 
@@ -23,17 +44,17 @@ The settings are in the launcher's **Mods** page and in the game's **Settings > 
 - **Hide the legendaries you already own**: the panel lists only the ones you still miss.
 - The key, the corner of the screen, how fast it calculates and which dolls you own.
 
+![The mod's settings in the game](https://raw.githubusercontent.com/AlphaRyz3/RecompiaLegendaryTracker/main/docs/settings.jpg)
+
 | What it says                                        | What to do                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------- |
 | FLY NOW WITH THE STARMIE DOLL                       | Fly with that doll: the legendary is on that island           |
 | Take 2 flights with any doll, then fly with STARMIE | Two flights with whatever doll you like, then the Starmie one |
 | Cresselia only on flight 12: better change area     | Nothing close enough: go to another area and back             |
 
-The legendary is in the deepest room of the cave.
-
 ## How it works
 
-The game decides each island from a hidden number, the _seed_. You get a new one when you load the game or change area, and each flight moves it on by one step. The day does not matter.
+The seed comes from the game's clock at the moment you load the save or arrive in an area. After that only flights change it, whatever doll you use: the day does not matter.
 
 - The mod reads the game's memory through [Modtopia](https://github.com/Dittobyte/modtopia) and works on a private copy. It never writes to the game or to your save, and it does not use the internet.
 - A small ARM64 interpreter in the mod runs the game's own generator on that copy, one flight after another, using a little of each frame. If something goes wrong the calculation stops, not the game.

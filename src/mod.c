@@ -51,7 +51,7 @@ static struct {
   int loaded, area, flights, known,
       checked; /* known: the story is known; checked: 0 no, 1 checking, 2 yes */
   uint32_t seed;
-  uint64_t unlocked[2], since, retry;
+  uint64_t unlocked[2], story[2], asked, since, retry; /* story: the last reading, asked: when */
   Flight flight[FLIGHTS][LEGENDARIES],
       before[LEGENDARIES]; /* before: what was expected of the flight just taken */
   uint8_t have[FLIGHTS][LEGENDARIES], had[LEGENDARIES], again[FLIGHTS][LEGENDARIES];
@@ -169,6 +169,7 @@ static void look(MtMod *mod, uint64_t now) {
       st.flights = 0;
     }
     st.seed = live.seed;
+    st.known = 0; /* while the game loads, the story reads wrong */
     st.here = st.match = -1;
     drop_job();
     mt_logf(
@@ -243,8 +244,9 @@ static uint32_t seed_of(int i) {
 }
 static int start_job(MtMod *mod, uint64_t now) {
   int i = 0, l = 0, kind = 0;
-  if (!st.known) {
+  if (!st.known || now - st.asked > 3 * SECOND) { /* the story goes on while you play */
     kind = 1;
+    job.forget = 1;
   } else if (st.checked == 1) {
     for (i = 0; i < FLIGHTS && !kind; i++) {
       for (l = 0; l < LEGENDARIES; l++) {
@@ -313,10 +315,15 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
     return;
   }
   if (kind == 1) {
-    if (memcmp(st.unlocked, isl.unlocked, sizeof st.unlocked)) {
+    /* a change counts when it is the first reading here, or when two in a row agree */
+    if (memcmp(st.unlocked, isl.unlocked, sizeof st.unlocked) &&
+        (!st.known || !memcmp(st.story, isl.unlocked, sizeof st.story))) {
       drop_flights();
       memcpy(st.unlocked, isl.unlocked, sizeof st.unlocked);
+      mt_logf(H, mod, MT_LOG_INFO, "story %llx", (unsigned long long)st.unlocked[0]);
     }
+    memcpy(st.story, isl.unlocked, sizeof st.story);
+    st.asked = now;
     st.known = 1;
     return;
   }
