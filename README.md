@@ -5,7 +5,7 @@ A mod for Pokémon Pokopia on Recompia. It tells you **when a legendary Pokémon
 > [!NOTE]
 > This project is AI-assisted: the reverse engineering, the math behind the predictions and the code were done with an AI tool. See [AI assistance](#ai-assistance).
 
-**Game version 3.0.0 only.** Tested on Windows; the Linux and macOS versions are built from the same code but nobody has tried them yet.
+**Game version 3.0.0 only**, the one Recompia 0.27.2 uses. Tested on Windows; the Linux and macOS versions are built from the same code but nobody has tried them yet.
 
 ## Install
 
