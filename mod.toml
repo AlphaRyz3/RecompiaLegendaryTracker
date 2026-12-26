@@ -1,6 +1,6 @@
 id = "legendary_tracker"
 name = "Legendary Tracker"
-version = "1.0.1"
+version = "1.1.0"
 authors = ["AlphaRyz3"]
 description = "Tells you when a legendary Pokemon will be on a Dream Island, before you fly: which doll to use and how many flights are left. It draws a small panel over the game. It only reads the game's memory, never changes it, and does not use the internet."
 license = "MIT"
@@ -10,6 +10,12 @@ platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64"]     # bui
 affects = "visual"
 scope = "client"
 tags = ["hud", "progress"]
+
+[[settings]]
+key = "overlay"
+type = "bool"
+default = true
+label = "Show the overlay (off: the mod does nothing)"
 
 [[settings]]
 key = "view"
@@ -30,6 +36,12 @@ type = "choice"
 choices = ["Top left", "Top right", "Bottom left", "Bottom right"]
 default = "Top left"
 label = "Where on the screen"
+
+[[settings]]
+key = "hide_owned"
+type = "bool"
+default = false
+label = "Hide the legendaries you already own"
 
 [[settings]]
 key = "effort"

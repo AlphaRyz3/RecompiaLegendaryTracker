@@ -5,7 +5,7 @@ A mod for Pokémon Pokopia on Recompia. It tells you **when a legendary Pokémon
 > [!NOTE]
 > This project is AI-assisted: the reverse engineering, the math behind the predictions and the code were done with an AI tool. See [AI assistance](#ai-assistance).
 
-**Game version 3.0.0 only**, the one Recompia 0.27.2 uses. Tested on Windows; the Linux and macOS versions are built from the same code but nobody has tried them yet.
+**Game version 3.0.0 only.** Tested on Windows with Recompia 0.27.2; the Linux and macOS versions are built from the same code but nobody has tried them yet.
 
 ## Install
 
@@ -15,13 +15,19 @@ A mod for Pokémon Pokopia on Recompia. It tells you **when a legendary Pokémon
 
 ## Use
 
-Press **F7** to switch between one line, the full panel and nothing. The mod's settings, in the launcher's **Mods** page and in the game's **Settings > Mods**, let you change the key, the corner of the screen (any of the four), how fast it calculates and which dolls you own.
+Press **F7** to switch between the full panel, one line and hidden.
+
+The settings are in the launcher's **Mods** page and in the game's **Settings > Mods**, and change at once while you play:
+
+- **Show the overlay**: turn it off when you don't need the mod. Nothing is drawn or calculated until you turn it on again.
+- **Hide the legendaries you already own**: the panel lists only the ones you still miss.
+- The key, the corner of the screen, how fast it calculates and which dolls you own.
 
 | What it says                                        | What to do                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------- |
 | FLY NOW WITH THE STARMIE DOLL                       | Fly with that doll: the legendary is on that island           |
 | Take 2 flights with any doll, then fly with STARMIE | Two flights with whatever doll you like, then the Starmie one |
-| Better change area                                  | Nothing close enough: go to another area and back             |
+| Cresselia only on flight 12: better change area     | Nothing close enough: go to another area and back             |
 
 The legendary is in the deepest room of the cave.
 

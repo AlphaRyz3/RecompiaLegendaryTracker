@@ -22,7 +22,6 @@ enum {
   WHITE = 0xF5F0FFFFu,
   BACK = 0x25123FEBu,
   EDGE = 0x9B5CFFFFu,
-  SOFT = 0x9B5CFF38u,
   RULE = 0xC9A6FF33u
 };
 static const char *const VIEWS[] = {"Full panel", "One line", "Hidden"};
@@ -81,6 +80,9 @@ static int has_doll(MtMod *m, int l) {
 }
 static int wanted(MtMod *m, int l) {
   return is_unlocked(l) && live.owned[l] != 1 && has_doll(m, l);
+}
+static int shown(MtMod *m, int l) {
+  return live.owned[l] != 1 || !H->config_bool(m, "hide_owned");
 }
 
 /* ---------------------------------------------------------------- the game now */
@@ -223,7 +225,7 @@ static int pick(
   for (int pass = 0; pass < 2; pass++) {
     for (*i = 0; *i < FLIGHTS; ++*i) {
       for (*l = 0; *l < LEGENDARIES; ++*l) {
-        if (is_unlocked(*l) && wanted(mod, *l) == !pass &&
+        if (is_unlocked(*l) && shown(mod, *l) && wanted(mod, *l) == !pass &&
             (!st.have[*i][*l] || (!*i && !st.flight[0][*l].full))) {
           return 1;
         }
@@ -265,7 +267,7 @@ static int start_job(MtMod *mod, uint64_t now) {
     memset(st.again, 0, sizeof st.again);
     for (i = 0; i < FLIGHTS; i++) {
       for (l = 0; l < LEGENDARIES; l++) {
-        if (is_unlocked(l) && (st.flight[i][l].legendary >= 0 || !(n++ % 24))) {
+        if (st.have[i][l] && (st.flight[i][l].legendary >= 0 || !(n++ % 24))) {
           st.again[i][l] = 1;
         }
       }
@@ -349,6 +351,7 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
   }
   *f = isl.out;
   st.have[job.i][job.l] = 1;
+  st.checked = 0;
 }
 static void work(MtMod *mod, uint64_t now) {
   const char *how = H->config_string(mod, "effort");
@@ -378,23 +381,10 @@ static void work(MtMod *mod, uint64_t now) {
 
 /* ---------------------------------------------------------------- the picture */
 static float ox, oy;
-static float width(
-    const char *t, float size
-) { /* in DejaVu Sans, the font Recompia draws with: each letter from the space on, in 250ths of the
-       size */
-  static const uint8_t W[95] = {80,  101, 115, 210, 160, 238, 195, 69,  98,  98,  125, 210,
-                                80,  91,  80,  85,  160, 160, 160, 160, 160, 160, 160, 160,
-                                160, 160, 85,  85,  210, 210, 210, 133, 250, 172, 172, 175,
-                                193, 158, 144, 194, 188, 74,  74,  164, 140, 216, 188, 197,
-                                151, 197, 174, 159, 153, 183, 172, 248, 172, 153, 172, 98,
-                                85,  98,  210, 125, 125, 154, 159, 138, 159, 154, 89,  159,
-                                159, 70,  70,  145, 70,  244, 159, 153, 159, 159, 103, 131,
-                                99,  159, 148, 205, 148, 148, 132, 160, 85,  160, 210};
-  int n = 0;
-  for (; *t; t++) {
-    n += *t >= ' ' && *t <= '~' ? W[*t - ' '] : 250;
-  }
-  return (float)n * size / 250;
+static float width(const char *t, float size) {
+  /* Recompia's font gives every letter the same width: 0.53 of the size, up to 0.57 once rounded to
+   * whole pixels */
+  return 0.58f * size * (float)strlen(t);
 }
 static void place(MtMod *m, float w, float h) {
   const char *c = H->config_string(m, "corner");
@@ -497,7 +487,7 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
         snprintf(
             o,
             n,
-            "To look for %s you need the %s doll. Got it? Turn it on in the mod's settings.",
+            "%s needs the %s doll: got it? Turn it on in the settings.",
             LEGENDARY[l].name,
             LEGENDARY[l].doll
         );
@@ -516,12 +506,7 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
     return GREEN;
   }
   if (!best) {
-    snprintf(
-        o,
-        n,
-        "No legendary you still need in the next %d flights with the dolls you own: change area.",
-        FLIGHTS
-    );
+    snprintf(o, n, "None you need in the next %d flights with your dolls: change area.", FLIGHTS);
     return LILAC;
   }
   UPPER(LEGENDARY[which].doll);
@@ -544,79 +529,83 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
     return GREEN;
   }
   snprintf(
-      o,
-      n,
-      "The first one you still need is %s, but only on flight %d. Better change area to get a new "
-      "seed.",
-      LEGENDARY[which].name,
-      best
+      o, n, "%s only on flight %d: better change area for a new seed.", LEGENDARY[which].name, best
   );
   return LILAC;
 }
 static void draw(MtMod *m, int line) {
-  static const float COL[] = {30, 190, 340, 450, 590};
-  enum { WIDE = 860 };
+  static const float COL[] = {24, 165, 315, 410, 545};
+  enum {
+    WIDE = 860,
+    SAY = 18,
+    DATA = 23,
+    ROW = 36
+  }; /* the table is what matters: its letters are the big ones */
   char say[200], t[120];
   uint32_t c = advice(m, say, sizeof say);
   const char *key = H->config_string(m, "key");
-  float y = 62;
   if (line) {
-    float w = 44 + width(say, 24);
-    place(m, w, 44);
-    box(m, 0, 0, w, 44, BACK);
-    box(m, 0, 0, 6, 44, EDGE);
-    text(m, 24, 9, 24, c, say);
+    float w = 40 + width(say, 20);
+    place(m, w, 36);
+    box(m, 0, 0, w, 36, BACK);
+    box(m, 0, 0, 5, 36, EDGE);
+    text(m, 20, 7, 20, c, say);
     return;
   }
   char *part[4];
-  int parts = 0; /* the advice, on as many lines as it needs */
+  int parts = 0, rows = 0; /* parts: the advice, on as many lines as it needs */
   for (char *p = say; p && parts < 4;) {
     char *cut = NULL;
     part[parts++] = p;
     for (char *q = p; (q = strchr(q, ' ')); q++) {
       *q = 0;
-      int fits = width(p, 27) <= WIDE - 60;
+      int fits = width(p, SAY) <= WIDE - 48;
       *q = ' ';
       if (!fits) {
         break;
       }
       cut = q;
     }
-    if (width(p, 27) <= WIDE - 60 || !cut) {
+    if (width(p, SAY) <= WIDE - 48 || !cut) {
       break;
     }
     *cut = 0;
     p = cut + 1;
   }
-  int rows = st.loaded && usable > 0 && (st.unlocked[0] | st.unlocked[1]);
-  float tall = 62 + 18 + 32 * (float)parts + 20 + (rows ? 26 + 34 * LEGENDARIES + 6 : 0) + 23;
+  if (st.loaded && usable > 0 && (st.unlocked[0] | st.unlocked[1])) {
+    for (int l = 0; l < LEGENDARIES; l++) {
+      rows += shown(m, l);
+    }
+  }
+  float y = 42, tall = y + 24 * (float)parts + (rows ? 38 + ROW * (float)rows : 0) + 30;
   place(m, WIDE, tall);
   box(m, 0, 0, WIDE, tall, BACK);
   box(m, 0, 0, 6, tall, EDGE);
-  text(m, 24, 16, 26, WHITE, "Dream Island legendaries");
+  text(m, 24, 12, 20, WHITE, "Dream Island legendaries");
   if (st.loaded) {
     if (st.area == DREAM_ISLAND) {
       snprintf(t, sizeof t, "Dream Island   flights: %d", st.flights);
     } else {
       snprintf(t, sizeof t, "Area %d   flights: %d", st.area, st.flights);
     }
-    text(m, WIDE - 24 - width(t, 19), 20, 19, GREY, t);
+    text(m, WIDE - 24 - width(t, 17), 14, 17, GREY, t);
   }
-  box(m, 16, y, WIDE - 32, 18 + 32 * (float)parts, c == GREEN ? 0x7CE38B30u : SOFT);
-  y += 9;
-  for (int i = 0; i < parts; i++, y += 32) {
-    text(m, 30, y, 27, c, part[i]);
+  for (int i = 0; i < parts; i++, y += 24) {
+    text(m, 24, y, SAY, c, part[i]);
   }
-  y += 29;
   if (rows) {
     static const char *const HEAD[] = {"Legendary", "Doll", "Own doll", "Own it", "Shows up"};
+    y += 12;
     for (int i = 0; i < 5; i++) {
-      text(m, COL[i], y, 17, GREY, HEAD[i]);
+      text(m, COL[i], y, 16, GREY, HEAD[i]);
     }
-    y += 26;
-    for (int l = 0; l < LEGENDARIES; l++, y += 34) {
+    y += 24;
+    for (int l = 0; l < LEGENDARIES; l++) {
       int doll = has_doll(m, l), q = first_flight(l);
       uint32_t k = GREY;
+      if (!shown(m, l)) {
+        continue;
+      }
       if (!is_unlocked(l)) {
         snprintf(t, sizeof t, "locked");
       } else if (q && !doll) {
@@ -624,7 +613,7 @@ static void draw(MtMod *m, int line) {
       } else if (q) {
         k = q <= WORTH_IT ? GREEN : WHITE;
         if (q == 1) {
-          snprintf(t, sizeof t, "YES, on the next flight");
+          snprintf(t, sizeof t, "YES, next flight");
         } else {
           snprintf(t, sizeof t, "yes, after %d flight%s", q - 1, q == 2 ? "" : "s");
         }
@@ -635,36 +624,38 @@ static void draw(MtMod *m, int line) {
         k = WHITE;
         snprintf(t, sizeof t, "none in the next %d", FLIGHTS);
       }
+      const char *own = live.owned[l] == 1 ? "yes" : live.owned[l] ? "only seen" : "no";
       box(m, 16, y, WIDE - 32, 1, RULE);
-      text(m, COL[0], y + 6, 21, k, LEGENDARY[l].name);
-      text(m, COL[1], y + 6, 21, k, LEGENDARY[l].doll);
-      text(m, COL[2], y + 6, 21, doll ? GREY : RED, doll ? "yes" : "no");
-      text(
-          m,
-          COL[3],
-          y + 6,
-          21,
-          live.owned[l] == 1 ? GREEN : GREY,
-          live.owned[l] == 1 ? "yes"
-          : live.owned[l]    ? "only seen"
-                             : "no"
-      );
-      text(m, COL[4], y + 6, 21, k, t);
+      text(m, COL[0], y + 6, DATA, k, LEGENDARY[l].name);
+      text(m, COL[1], y + 6, DATA, k, LEGENDARY[l].doll);
+      text(m, COL[2], y + 6, DATA, doll ? GREY : RED, doll ? "yes" : "no");
+      text(m, COL[3], y + 6, DATA, live.owned[l] == 1 ? GREEN : GREY, own);
+      text(m, COL[4], y + 6, DATA, k, t);
+      y += ROW;
     }
-    y += 6;
+    y += 2;
   }
-  const char *note = !rows ? ""
-                     : st.area == DREAM_ISLAND
-                         ? st.match < 0 ? ""
-                           : st.match   ? "The Pokemon in the caves match the prediction.   "
-                                        : "The Pokemon in the caves do NOT match the prediction!   "
-                     : st.checked == 2 ? "Results checked twice.   "
-                                       : "";
+  int wrong = 0;
+  const char *note = "";
+  if (rows && st.area == DREAM_ISLAND) {
+    wrong = !st.match;
+    if (st.match >= 0) {
+      note = wrong ? "The Pokemon in the caves do NOT match the prediction!   "
+                   : "The Pokemon in the caves match the prediction.   ";
+    }
+  } else if (rows && st.checked == 2) {
+    note = "Results checked twice.   ";
+  }
   snprintf(t, sizeof t, "%s%s%s", note, key ? key : "", key && *key ? ": change view" : "");
-  text(m, 30, y, 17, rows && st.area == DREAM_ISLAND && !st.match ? RED : GREY, t);
+  text(m, 24, y + 5, 15, wrong ? RED : GREY, t);
 }
 
+static int asleep;
 static int on_frame(MtMod *mod, const MtEvent *ev, void *user) {
+  if (!H->config_bool(mod, "overlay")) {
+    asleep = 1;
+    return MT_EVENT_CONTINUE; /* switched off: nothing is read, worked out or drawn */
+  }
   const char *key = H->config_string(mod, "key"), *v = H->config_string(mod, "view");
   int down = key && *key && H->key_down(mod, key) == 1, view = 1;
   (void)user;
@@ -679,6 +670,7 @@ static int on_frame(MtMod *mod, const MtEvent *ev, void *user) {
   }
   key_was_down = down;
   if (view == 2) {
+    asleep = 1;
     return MT_EVENT_CONTINUE;
   }
   if (usable < 1 && !(ev->frame % 60)) {
@@ -686,9 +678,16 @@ static int on_frame(MtMod *mod, const MtEvent *ev, void *user) {
   }
   if (usable > 0) {
     uint64_t now = clock_ns();
-    if (!(ev->frame % 15)) {
+    if (asleep) { /* the game went on in the meantime: read it again and recheck the results */
+      drop_job();
+      job.forget = 1;
+      st.known = st.checked = 0;
+      st.since = now;
+    }
+    if (asleep || !(ev->frame % 15)) {
       look(mod, now);
     }
+    asleep = 0;
     work(mod, now);
   }
   draw(mod, view == 1);
