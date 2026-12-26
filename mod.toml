@@ -1,0 +1,75 @@
+id = "legendary_tracker"
+name = "Legendary Tracker"
+version = "1.0.0"
+authors = ["RecompiaLegendaryTracker contributors"]
+description = "Tells you when a legendary Pokemon will be on a Dream Island, before you fly: which doll to use and how many flights are left. It draws a small panel over the game. It only reads the game's memory, never changes it, and does not use the internet."
+license = "GPL-2.0-only"
+loader = ">=0.10.0 <1.0.0"
+game = ["3.0.0"]
+platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64"]     # build.py leaves only those it has built
+affects = "visual"
+scope = "client"
+tags = ["hud", "progress"]
+
+[[settings]]
+key = "view"
+type = "choice"
+choices = ["Full panel", "One line", "Hidden"]
+default = "One line"
+label = "What to show"
+
+[[settings]]
+key = "key"
+type = "key"
+default = "F7"
+label = "Key: change what is shown"
+
+[[settings]]
+key = "corner"
+type = "choice"
+choices = ["Top left", "Top right", "Bottom left", "Bottom right"]
+default = "Top left"
+label = "Where on the screen"
+
+[[settings]]
+key = "effort"
+type = "choice"
+choices = ["Gentle", "Normal", "Fast"]
+default = "Normal"
+label = "Calculation speed (Fast can cost some frames while it works)"
+
+[[settings]]
+key = "doll_eevee"
+type = "bool"
+default = true
+label = "I own the Eevee doll (Suicune)"
+
+[[settings]]
+key = "doll_pikachu"
+type = "bool"
+default = true
+label = "I own the Pikachu doll (Raikou)"
+
+[[settings]]
+key = "doll_arcanine"
+type = "bool"
+default = true
+label = "I own the Arcanine doll (Entei)"
+
+[[settings]]
+key = "doll_dragonite"
+type = "bool"
+default = true
+label = "I own the Dragonite doll (Mewtwo)"
+
+[[settings]]
+key = "doll_starmie"
+type = "bool"
+default = true
+label = "I own the Starmie doll (Phione)"
+
+[[settings]]
+key = "doll_butterfree"
+type = "bool"
+default = true
+label = "I own the Butterfree doll (Cresselia)"

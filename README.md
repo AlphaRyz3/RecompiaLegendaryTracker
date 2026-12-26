@@ -1,0 +1,81 @@
+# Recompia Legendary Tracker
+
+A mod for Pokémon Pokopia on Recompia. It tells you **when a legendary Pokémon will be on a Dream Island, before you fly there**, in a small panel over the game.
+
+> [!NOTE]
+> This project is AI-assisted: the reverse engineering, the math behind the predictions and the code were done with an AI tool. See [AI assistance](#ai-assistance).
+
+**Game version 3.0.0 only.** Tested on Windows; the Linux and macOS versions are built from the same code but nobody has tried them yet.
+
+## Install
+
+1. Put `legendary_tracker-<version>.pkmod` in Recompia's `mods` folder.
+2. In the launcher, open **Mods** and allow the mod's code.
+3. Start the game and load your save.
+
+## Use
+
+Press **F7** to switch between one line, the full panel and nothing. The mod's settings, in the launcher's **Mods** page and in the game's **Settings > Mods**, let you change the key, the corner of the screen (any of the four), how fast it calculates and which dolls you own.
+
+| What it says                                        | What to do                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------- |
+| FLY NOW WITH THE STARMIE DOLL                       | Fly with that doll: the legendary is on that island           |
+| Take 2 flights with any doll, then fly with STARMIE | Two flights with whatever doll you like, then the Starmie one |
+| Better change area                                  | Nothing close enough: go to another area and back             |
+
+The legendary is in the deepest room of the cave.
+
+## How it works
+
+The game decides each island from a hidden number, the _seed_. You get a new one when you load the game or change area, and each flight moves it on by one step. The day does not matter.
+
+- The mod reads the game's memory through [Modtopia](https://github.com/Dittobyte/modtopia) and works on a private copy. It never writes to the game or to your save, and it does not use the internet.
+- A small ARM64 interpreter in the mod runs the game's own generator on that copy, one flight after another, using a little of each frame. If something goes wrong the calculation stops, not the game.
+- Everything else (settings, keys, drawing, the clock) is Modtopia's, so the code is the same on every system.
+
+| Legendary | Doll       | Needs                        |
+| --------- | ---------- | ---------------------------- |
+| Suicune   | Eevee      | the story of area 1 finished |
+| Raikou    | Pikachu    | the story of area 4 started  |
+| Entei     | Arcanine   | the story of area 4 started  |
+| Mewtwo    | Dragonite  | more of the story of area 4  |
+| Phione    | Starmie    |                              |
+| Cresselia | Butterfree |                              |
+
+"Own it" says **yes** only if the Pokémon lives with you. **Only seen** means you just met it in a story event.
+
+So far it has been tested with one save file. If the panel says "WRONG" or "do NOT match", please report it.
+
+## Build
+
+Python 3.11 or newer, on any system:
+
+```
+pip install ziglang==0.17.1
+python build.py
+```
+
+| File                      | What                                                           |
+| ------------------------- | -------------------------------------------------------------- |
+| `src/mod.c`               | what the player sees, and when to calculate                    |
+| `src/islands.c`           | one flight: which functions of the game to run, in which order |
+| `src/arm.c`, `src/simd.c` | the ARM64 interpreter                                          |
+| `sdk/`                    | the Modtopia header (MIT)                                      |
+
+## AI assistance
+
+I made this mod with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant.
+
+- **Claude Code** did the reverse engineering: the areas of memory involved, how the seed is calculated and the math behind the predictions. It also wrote the code and ran the automatic comparisons below.
+- **I** had the idea, did the research in the game, decided how the mod should work and look, and did the tests in the real game.
+
+AI-written code can be wrong in ways that look right, so the results were compared with something independent:
+
+- The interpreter gave the same results as the Unicorn emulator on all the game's code, about 1.3 million different instructions.
+- 75 flights worked out by the mod matched an earlier version built on Unicorn. That version had predicted a Phione on the third flight, and it was there.
+
+The mod runs code on your PC, so read the source before you allow it. If you find a mistake, please open an issue.
+
+## License
+
+Licensed under the GPLv2. Unofficial fan tool, not affiliated with Nintendo, The Pokémon Company or Recompia. It contains no game files.
