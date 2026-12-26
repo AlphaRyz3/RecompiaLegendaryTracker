@@ -78,4 +78,6 @@ The mod runs code on your PC, so read the source before you allow it. If you fin
 
 ## License
 
-Licensed under the GPLv2. Unofficial fan tool, not affiliated with Nintendo, The Pokémon Company or Recompia. It contains no game files.
+[MIT](LICENSE), © 2026 AlphaRyz3. If you reuse the mod or its code, keep that notice.
+
+Unofficial fan tool, not affiliated with Nintendo, The Pokémon Company or Recompia. It contains no game files.

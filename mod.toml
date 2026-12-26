@@ -1,9 +1,9 @@
 id = "legendary_tracker"
 name = "Legendary Tracker"
 version = "1.0.0"
-authors = ["RecompiaLegendaryTracker contributors"]
+authors = ["AlphaRyz3"]
 description = "Tells you when a legendary Pokemon will be on a Dream Island, before you fly: which doll to use and how many flights are left. It draws a small panel over the game. It only reads the game's memory, never changes it, and does not use the internet."
-license = "GPL-2.0-only"
+license = "MIT"
 loader = ">=0.10.0 <1.0.0"
 game = ["3.0.0"]
 platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64"]     # build.py leaves only those it has built
