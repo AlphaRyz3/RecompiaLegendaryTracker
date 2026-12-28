@@ -35,7 +35,7 @@ def library(zig, name):
             "-Werror",
             "-I",
             at("sdk", "include"),
-            *(at("src", f) for f in ("mod.c", "islands.c", "arm.c", "simd.c")),
+            *(at("src", f) for f in ("mod.c", "report.c", "islands.c", "arm.c", "simd.c")),
             *([] if "windows" in name else ["-lm"]),
             "-o",
             out,

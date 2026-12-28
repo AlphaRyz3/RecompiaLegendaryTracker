@@ -71,7 +71,17 @@ The seed comes from the game's clock at the moment you load the save or arrive i
 
 "Own it" says **yes** only if the Pokémon lives with you. **Only seen** means you just met it in a story event.
 
-So far it has been tested with one save file. If the panel says "WRONG" or "do NOT match", please report it.
+So far it has been tested with one save file.
+
+## Report a problem
+
+If the calculation stops, or the panel says that the Pokémon do NOT match the prediction:
+
+1. Stay where it happens and open the game's **Settings > Mods**.
+2. Press **Save a report for the author**.
+3. Open an [issue](https://github.com/AlphaRyz3/RecompiaLegendaryTracker/issues) and attach `config/legendary_tracker/report.txt`, from Recompia's folder.
+
+It is a short text file, so you can read it before you send it. It has the version, the area, the seed, what the mod worked out and what went wrong. Of your save it has only what concerns the legendaries: which ones you own and which ones your story has unlocked. There are no names and no account, and I don't need your save file. The mod sends nothing by itself.
 
 ## Build
 
@@ -87,6 +97,7 @@ python build.py
 | `src/mod.c`               | what the player sees, and when to calculate                    |
 | `src/islands.c`           | one flight: which functions of the game to run, in which order |
 | `src/arm.c`, `src/simd.c` | the ARM64 interpreter                                          |
+| `src/report.c`            | the report for bug reports                                     |
 | `sdk/`                    | the Modtopia header (MIT)                                      |
 
 ## AI assistance
@@ -100,6 +111,7 @@ AI-written code can be wrong in ways that look right, so the results were compar
 
 - The interpreter gave the same results as the Unicorn emulator on all the game's code, about 1.3 million different instructions.
 - 75 flights worked out by the mod matched an earlier version built on Unicorn. That version had predicted a Phione on the third flight, and it was there.
+- The same 341 flights, worked out from four different areas, gave the same islands.
 
 The mod runs code on your PC, so read the source before you allow it. If you find a mistake, please open an issue.
 

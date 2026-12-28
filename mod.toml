@@ -1,6 +1,6 @@
 id = "legendary_tracker"
 name = "Legendary Tracker"
-version = "1.1.1"
+version = "1.2.0"
 authors = ["AlphaRyz3"]
 description = "Tells you when a legendary Pokemon will be on a Dream Island, before you fly: which doll to use and how many flights are left. It draws a small panel over the game. It only reads the game's memory, never changes it, and does not use the internet."
 license = "MIT"
@@ -85,3 +85,8 @@ key = "doll_butterfree"
 type = "bool"
 default = true
 label = "I own the Butterfree doll (Cresselia)"
+
+[[settings]]
+key = "report"
+type = "action"
+label = "Save a report for the author"

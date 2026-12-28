@@ -4,7 +4,7 @@
 #define ISLANDS_H
 #include "arm.h"
 #define GAME 0x7100000000ull
-enum { LEGENDARIES = 6, DREAM_ISLAND = 12, WHO = 32 };
+enum { LEGENDARIES = 6, DREAM_ISLAND = 12, ISLAND_SEA = 32, WHO = 32 };
 typedef struct {
   const char *name, *doll, *needs;
   uint16_t doll_id, resident;
@@ -14,7 +14,7 @@ typedef struct {
 extern const Legendary LEGENDARY[LEGENDARIES];
 
 typedef struct {
-  uint64_t gm, dream, island, root;
+  uint64_t gm, dream, island, root, sea;
 } Places;        /* where the game keeps what is needed */
 typedef struct { /* one flight */
   uint32_t seed; /* the seed after it */
@@ -23,6 +23,7 @@ typedef struct { /* one flight */
       level;        /* special: the island has the big cave; full: the residents were worked out */
   int8_t legendary; /* which one is there, -1 none */
   int16_t x, y;
+  uint8_t failed; /* it could not be worked out */
 } Flight;
 typedef struct {
   Arm *arm;

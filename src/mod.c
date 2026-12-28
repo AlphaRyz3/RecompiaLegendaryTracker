@@ -5,14 +5,18 @@
 #include <stdio.h>
 #include <string.h>
 #include "islands.h"
+#include "report.h"
 
 MT_DECLARE_MOD()
 
 enum {
   FLIGHTS = 40,
   WORTH_IT = 5,
-  STEPS = 20000
-}; /* flights looked at, how many are worth the wait, instructions between two looks at the clock */
+  STEPS = 20000,
+  TRIES = 3,
+  STUCK = 8
+}; /* flights looked at, how many are worth the wait, instructions between two looks at the clock,
+      failures in a row before a flight is left out, and before the player is told */
 #define SECOND 1000000000ull
 enum {
   GREEN = 0x7CE38BFFu,
@@ -38,23 +42,26 @@ static const MtHost *H;
 static Islands isl;
 static Places at;
 static struct {
-  uint8_t area, arrived, n, owned[LEGENDARIES];
+  uint8_t area, ready, island, arrived, n, owned[LEGENDARIES];
   uint16_t theme, who[WHO];
   uint32_t seed;
-} live; /* the game now; owned: 1 lives with you, 2 only seen */
+} live; /* the game now; ready: the map is loaded; island: on the dream island; owned: 1 lives with
+           you, 2 only seen */
 static struct {
-  uint8_t area, arrived, n;
+  uint8_t area, ready, island, arrived, n;
   uint16_t who[WHO];
   uint32_t seed;
 } seen; /* to notice when it stops changing */
 static struct {
-  int loaded, area, flights, known,
+  int loaded, area, island, flights, known,
       checked; /* known: the story is known; checked: 0 no, 1 checking, 2 yes */
   uint32_t seed;
   uint64_t unlocked[2], story[2], asked, since, retry; /* story: the last reading, asked: when */
   Flight flight[FLIGHTS][LEGENDARIES],
       before[LEGENDARIES]; /* before: what was expected of the flight just taken */
   uint8_t have[FLIGHTS][LEGENDARIES], had[LEGENDARIES], again[FLIGHTS][LEGENDARIES];
+  int fails, restarts; /* failures in a row; how often the results changed at this seed */
+  const char *why;
   int here, match; /* on the island: which legendaries (bits, -1 not known yet), and 1 as expected,
                       0 not, -1 unknown */
 } st;
@@ -88,16 +95,21 @@ static int shown(MtMod *m, int l) {
 /* ---------------------------------------------------------------- the game now */
 static int read_live(void) {
   uint32_t n;
-  uint8_t dex, home[16];
+  uint64_t trip;
+  uint8_t loaded, dex, home[16];
   uint16_t who;
   if (!places_read(H->mem_read, &at) || !peek(at.gm + 0x30, &live.area, 1) ||
       !peek(at.dream + 0xa1ec, &live.seed, 4) || !live.seed) {
     return 0;
   }
   if (!peek(at.dream + 0xa1f0, &live.theme, 2) || !peek(at.dream + 0xa200, &live.arrived, 1) ||
-      !peek(at.island + 0x10, &n, 4)) {
+      !peek(at.island + 0x10, &n, 4) || !peek(at.dream + 0xa1f3, &loaded, 1) ||
+      !peek(at.dream + 0xa1f8, &trip, 8)) {
     return 0;
   }
+  live.ready = loaded == live.area;
+  /* the island is built on the map of Palette Town: only the trip tells the two apart */
+  live.island = live.area == DREAM_ISLAND && (trip || live.arrived);
   live.n = (uint8_t)(n < WHO ? n : WHO);
   memset(live.who, 0, sizeof live.who);
   for (int i = 0; i < live.n; i++) {
@@ -120,6 +132,12 @@ static int read_live(void) {
   }
   return 1;
 }
+static void names(char *o, const uint16_t *who, int n) {
+  *o = 0;
+  for (int i = 0; i < n; i++) {
+    snprintf(o + strlen(o), 6, " %x", who[i]);
+  }
+}
 static void drop_job(void) {
   job.kind = 0;
   job.forget = 1;
@@ -137,16 +155,19 @@ static void look(MtMod *mod, uint64_t now) {
     }
     return;
   }
-  int island = live.area == DREAM_ISLAND, first = !st.loaded;
+  int island = live.island, first = !st.loaded;
   if (first) {
     st.loaded = 1;
     st.area = -1;
     st.here = st.match = -1;
   }
-  if (live.area != seen.area || live.seed != seen.seed ||
+  if (live.area != seen.area || live.ready != seen.ready || island != seen.island ||
+      live.seed != seen.seed ||
       (island && (live.arrived != seen.arrived || live.n != seen.n ||
                   memcmp(live.who, seen.who, sizeof seen.who)))) {
     seen.area = live.area;
+    seen.ready = live.ready;
+    seen.island = live.island;
     seen.seed = live.seed;
     seen.arrived = live.arrived;
     seen.n = live.n;
@@ -168,11 +189,12 @@ static void look(MtMod *mod, uint64_t now) {
       memset(st.had, 0, sizeof st.had);
       st.flights = 0;
     }
+    st.restarts = st.fails = 0;
     st.seed = live.seed;
     st.known = 0; /* while the game loads, the story reads wrong */
     st.here = st.match = -1;
     drop_job();
-    mt_logf(
+    note(
         H,
         mod,
         MT_LOG_INFO,
@@ -182,8 +204,9 @@ static void look(MtMod *mod, uint64_t now) {
         st.flights
     );
   }
-  if (live.area != st.area) {
+  if (live.area != st.area || island != st.island) {
     st.area = live.area;
+    st.island = island;
     st.known = 0;
     st.checked = 0;
     drop_job();
@@ -198,19 +221,24 @@ static void look(MtMod *mod, uint64_t now) {
         }
       }
     }
+    char found[WHO * 5 + 1], expected[WHO * 5 + 1] = " -";
+    names(found, live.who, live.n);
     for (int l = 0; l < LEGENDARIES; l++) {
       const Flight *f = &st.before[l];
       if (st.had[l] && f->full && f->seed == live.seed && f->theme == live.theme) {
         st.match = f->n == live.n && !memcmp(f->who, live.who, sizeof f->who);
+        names(expected, f->who, f->n);
         break;
       }
     }
-    mt_logf(
+    note(
         H,
         mod,
         MT_LOG_INFO,
-        "island: legendaries %x, prediction %s",
-        (unsigned)st.here,
+        "island: theme %x, residents%s, expected%s, prediction %s",
+        live.theme,
+        found,
+        expected,
         st.match < 0 ? "not known"
         : st.match   ? "right"
                      : "WRONG"
@@ -269,7 +297,8 @@ static int start_job(MtMod *mod, uint64_t now) {
     memset(st.again, 0, sizeof st.again);
     for (i = 0; i < FLIGHTS; i++) {
       for (l = 0; l < LEGENDARIES; l++) {
-        if (st.have[i][l] && (st.flight[i][l].legendary >= 0 || !(n++ % 24))) {
+        if (st.have[i][l] &&
+            (st.flight[i][l].legendary >= 0 || st.flight[i][l].failed || !(n++ % 24))) {
           st.again[i][l] = 1;
         }
       }
@@ -301,18 +330,42 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
   int kind = job.kind;
   job.kind = 0;
   if (r < 0) {
-    mt_logf(
+    note(
         H,
         mod,
         MT_LOG_WARN,
-        "%s (%llx at %llx), trying again",
+        "%s %d with %s: %s (step %d, %llx at %llx)",
+        kind == 1 ? "story" : "flight",
+        kind == 1 ? 0 : job.i + 1,
+        kind == 1 ? "-" : LEGENDARY[job.l].doll,
         isl.error,
+        isl.step,
         (unsigned long long)isl.arm->bad,
         (unsigned long long)(isl.arm->pc - GAME)
     );
-    st.retry = now + 2 * SECOND;
     job.forget = 1;
+    st.why = isl.error;
+    st.fails++;
+    if (kind == 1 || st.fails < TRIES) {
+      st.retry = now + 2 * SECOND;
+    } else if (st.fails < STUCK) { /* leave this flight out and go on with the others */
+      if (kind == 2) {
+        memset(f, 0, sizeof *f);
+        f->legendary = -1;
+        f->full = f->failed = 1;
+        st.have[job.i][job.l] = 1;
+        st.checked = 0;
+      }
+      st.again[job.i][job.l] = 0;
+    }
+    if (st.fails >= STUCK) { /* nothing works here: wait, then start over */
+      st.retry = now + 20 * SECOND;
+      drop_flights();
+    }
     return;
+  }
+  if (kind != 1 || !st.known) {
+    st.fails = 0;
   }
   if (kind == 1) {
     /* a change counts when it is the first reading here, or when two in a row agree */
@@ -320,7 +373,7 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
         (!st.known || !memcmp(st.story, isl.unlocked, sizeof st.story))) {
       drop_flights();
       memcpy(st.unlocked, isl.unlocked, sizeof st.unlocked);
-      mt_logf(H, mod, MT_LOG_INFO, "story %llx", (unsigned long long)st.unlocked[0]);
+      note(H, mod, MT_LOG_INFO, "story %llx", (unsigned long long)st.unlocked[0]);
     }
     memcpy(st.story, isl.unlocked, sizeof st.story);
     st.asked = now;
@@ -328,7 +381,7 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
     return;
   }
   if (isl.out.full && job.i < 2) {
-    mt_logf(
+    note(
         H,
         mod,
         MT_LOG_DEBUG,
@@ -341,18 +394,26 @@ static void end_job(MtMod *mod, int r, uint64_t now) {
   }
   if (kind == 3) {
     st.again[job.i][job.l] = 0;
-    if (f->seed != isl.out.seed || f->theme != isl.out.theme || f->special != isl.out.special ||
-        f->legendary != isl.out.legendary || f->x != isl.out.x || f->y != isl.out.y) {
-      mt_logf(
+    if (f->failed) { /* now it worked */
+      *f = isl.out;
+    } else if (
+        f->seed != isl.out.seed || f->theme != isl.out.theme || f->special != isl.out.special ||
+        f->legendary != isl.out.legendary || f->x != isl.out.x || f->y != isl.out.y
+    ) {
+      note(
           H,
           mod,
           MT_LOG_WARN,
-          "flight %d with %s came out different the second time: starting over",
+          "flight %d with %s came out different the second time",
           job.i + 1,
           LEGENDARY[job.l].doll
       );
-      drop_flights();
-      job.forget = 1;
+      if (st.restarts++ < TRIES) { /* start over */
+        drop_flights();
+        job.forget = 1;
+      } else { /* it would never end: the player is told not to trust it */
+        *f = isl.out;
+      }
     }
     return;
   }
@@ -366,7 +427,8 @@ static void work(MtMod *mod, uint64_t now) {
                    : how && !strcmp(how, "Fast") ? 6000000
                                                  : 2500000,
            t = now;
-  if (!st.loaded || st.area == DREAM_ISLAND || now - st.since < 3 * SECOND || now < st.retry) {
+  if (!st.loaded || st.island || now - st.since < (live.ready ? 3 : 15) * SECOND ||
+      now < st.retry) {
     return;
   }
   do {
@@ -445,7 +507,7 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
     snprintf(o, n, "Waiting for you to load your save");
     return LILAC;
   }
-  if (st.area == DREAM_ISLAND) {
+  if (st.island) {
     if (st.here < 0) {
       snprintf(o, n, "Checking who is on this island...");
       return LILAC;
@@ -462,6 +524,16 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
     }
     snprintf(o, n, "No legendary on this island: you can go back.");
     return WHITE;
+  }
+  if (st.fails >= STUCK) {
+    snprintf(
+        o,
+        n,
+        "This cannot be worked out here: try from another area. To tell the author, save a report "
+        "in "
+        "the settings."
+    );
+    return RED;
   }
   if (!st.known && !(st.unlocked[0] | st.unlocked[1])) {
     snprintf(o, n, "Reading the game...");
@@ -591,7 +663,9 @@ static void draw(MtMod *m, int line) {
   text(m, 24, 12, 20, WHITE, "Dream Island legendaries");
   if (st.loaded) {
     if (st.area == DREAM_ISLAND) {
-      snprintf(t, sizeof t, "Dream Island   flights: %d", st.flights);
+      snprintf(
+          t, sizeof t, "%s   flights: %d", st.island ? "Dream Island" : "Palette Town", st.flights
+      );
     } else {
       snprintf(t, sizeof t, "Area %d   flights: %d", st.area, st.flights);
     }
@@ -643,22 +717,141 @@ static void draw(MtMod *m, int line) {
     y += 2;
   }
   int wrong = 0;
-  const char *note = "";
-  if (rows && st.area == DREAM_ISLAND) {
+  const char *say_too = "";
+  if (rows && st.island) {
     wrong = !st.match;
     if (st.match >= 0) {
-      note = wrong ? "The Pokemon in the caves do NOT match the prediction!   "
-                   : "The Pokemon in the caves match the prediction.   ";
+      say_too = wrong ? "The Pokemon in the caves do NOT match the prediction!   "
+                      : "The Pokemon in the caves match the prediction.   ";
     }
+  } else if (rows && st.restarts > TRIES) {
+    wrong = 1;
+    say_too = "The results keep changing here: do not trust them.   ";
   } else if (rows && st.checked == 2) {
-    note = "Results checked twice.   ";
+    say_too = "Results checked twice.   ";
   }
-  snprintf(t, sizeof t, "%s%s%s", note, key ? key : "", key && *key ? ": change view" : "");
+  snprintf(t, sizeof t, "%s%s%s", say_too, key ? key : "", key && *key ? ": change view" : "");
   text(m, 24, y + 5, 15, wrong ? RED : GREY, t);
+}
+
+/* ---------------------------------------------------------------- the report */
+static int report_wanted; /* the button was pressed: the menu may run on a thread of its own */
+static void on_config(MtMod *mod, const char *key, void *user) {
+  (void)mod;
+  (void)user;
+  if (key && !strcmp(key, "report")) {
+    report_wanted = 1;
+  }
+}
+static void bytes(FILE *f, const char *name, uint64_t a, int n) {
+  uint8_t b;
+  fprintf(f, "%s:", name);
+  for (int i = 0; i < n; i++) {
+    if (peek(a + (uint64_t)i, &b, 1)) {
+      fprintf(f, " %02x", b);
+    } else {
+      fprintf(f, " ??");
+    }
+  }
+  fputc('\n', f);
+}
+static void save_report(MtMod *mod) {
+  char shown[200], say[260];
+  FILE *f = report_open(H, mod, shown, sizeof shown);
+  if (!f) {
+    note(H, mod, MT_LOG_ERROR, "the report could not be written");
+    if (MT_HOST_HAS(H, notify) && H->notify) {
+      H->notify(mod, "The report could not be saved", 6);
+    }
+    return;
+  }
+  const char *effort = H->config_string(mod, "effort");
+  fprintf(
+      f,
+      "Legendary Tracker report. No names, no account; of the save, only what is about the "
+      "legendaries.\n\n"
+  );
+  fprintf(f, "mod %s, game %s, %s\n", H->mod_version(mod), H->game_version, H->platform);
+  fprintf(f, "%s, Modtopia API %x\n", H->host_name, (unsigned)H->api_version);
+  fprintf(
+      f,
+      "frame %llu, game known %d, overlay %d, speed %s, hide owned %d\n\n",
+      (unsigned long long)H->frame(),
+      usable,
+      H->config_bool(mod, "overlay"),
+      effort ? effort : "?",
+      H->config_bool(mod, "hide_owned")
+  );
+  fprintf(
+      f,
+      "loaded %d, area %d%s, seed %08x, flights %d\n",
+      st.loaded,
+      st.area,
+      st.island ? " (dream island)" : "",
+      (unsigned)st.seed,
+      st.flights
+  );
+  fprintf(
+      f,
+      "story %016llx %016llx, known %d, checked %d\n",
+      (unsigned long long)st.unlocked[0],
+      (unsigned long long)st.unlocked[1],
+      st.known,
+      st.checked
+  );
+  fprintf(
+      f,
+      "failures in a row %d (%s), restarts %d, pages %d\n",
+      st.fails,
+      st.why ? st.why : "none",
+      st.restarts,
+      isl.arm->n_pages
+  );
+  if (st.loaded) { /* what tells the dream island from Palette Town, and the state of the trip */
+    bytes(f, "trip", at.dream + 0xa1e8, 28);
+    bytes(f, "sea", at.sea, 1);
+  }
+  fprintf(f, "\nlegendary  story  doll  own  flights done / failed  shows up on flight\n");
+  for (int l = 0; l < LEGENDARIES; l++) {
+    int failed = 0;
+    for (int i = 0; i < FLIGHTS; i++) {
+      failed += st.have[i][l] && st.flight[i][l].failed;
+    }
+    fprintf(
+        f,
+        "%-9s  %-5s  %-4s  %-4s %d / %d  ",
+        LEGENDARY[l].name,
+        is_unlocked(l) ? "yes" : "no",
+        has_doll(mod, l) ? "yes" : "no",
+        live.owned[l] == 1 ? "yes"
+        : live.owned[l]    ? "seen"
+                           : "no",
+        worked_out(l),
+        failed
+    );
+    for (int i = 0; i < FLIGHTS; i++) {
+      const Flight *q = &st.flight[i][l];
+      if (st.have[i][l] && q->legendary == l) {
+        fprintf(f, " %d (room at %d,%d level %d)", i + 1, q->x, q->y, q->level);
+      }
+    }
+    fputc('\n', f);
+  }
+  fprintf(f, "\nWhat happened\n");
+  report_notes(f);
+  fclose(f);
+  snprintf(say, sizeof say, "Report saved in Recompia's folder: %s", shown);
+  if (MT_HOST_HAS(H, notify) && H->notify) {
+    H->notify(mod, say, 10);
+  }
 }
 
 static int asleep;
 static int on_frame(MtMod *mod, const MtEvent *ev, void *user) {
+  if (report_wanted) {
+    report_wanted = 0;
+    save_report(mod);
+  }
   if (!H->config_bool(mod, "overlay")) {
     asleep = 1;
     return MT_EVENT_CONTINUE; /* switched off: nothing is read, worked out or drawn */
@@ -710,6 +903,9 @@ MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
   if (!islands_open(&isl, host->mem_read)) {
     host->log(mod, MT_LOG_ERROR, "not enough memory");
     return MT_ERR;
+  }
+  if (host->on_config_changed) {
+    host->on_config_changed(mod, on_config, NULL);
   }
   return host->subscribe(mod, "FrameStart", MT_PRIORITY_NORMAL, on_frame, NULL);
 }

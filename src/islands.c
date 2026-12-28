@@ -57,7 +57,10 @@ int places_read(int (*read)(uint64_t, void *, size_t), Places *p) {
   PTR(t, p->island);
   PTR(GAME + 0x35fa568, t);
   PTR(t, p->root);
+  PTR(GAME + 0x35fa518, t);
+  PTR(t, p->sea);
   p->island += 0x342fc0;
+  p->sea += 0x6c05038;
   return 1;
 }
 
@@ -148,6 +151,7 @@ static int next(Islands *s) {
       }
       put(s, p->gm + 0x30, DREAM_ISLAND, 1);
       put(s, p->dream + 0xa1f3, DREAM_ISLAND, 1);
+      put(s, p->sea, ISLAND_SEA, 1); /* the area you fly from may have another one */
       call(s, F_UNLOCKED, 1, p->island, 0, 0, 0, 0);
       return 0;
     case 3:
@@ -173,7 +177,7 @@ static int next(Islands *s) {
         o->who[i] = (uint16_t)get(s, p->island + 0x16 + 4 * (uint64_t)i, 2);
       }
       if (!o->n) {
-        s->error = "the game is still loading";
+        s->error = "no residents came out";
         return 1;
       }
       for (int r = 0; r < s->n_rooms; r++) {
