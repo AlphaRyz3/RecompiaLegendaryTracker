@@ -32,6 +32,8 @@ The game picks each Dream Island from a hidden number, the _seed_. **You get a n
 
 **4. Fly.** From now on, stay in that area and don't close the game, or the seed changes. The legendary is in the deepest room of the cave.
 
+**If you don't skip time**, you have one trip a day, so change area until the panel says FLY NOW before you use it. Or, when the panel asks for one flight first, take today's trip with any doll, stay in that area with the game open until the daily reset, then fly with the right doll.
+
 ## Use
 
 Press **F7** to switch between the full panel, one line and hidden.
@@ -51,6 +53,10 @@ The settings are in the launcher's **Mods** page and in the game's **Settings > 
 | FLY NOW WITH THE STARMIE DOLL                       | Fly with that doll: the legendary is on that island           |
 | Take 2 flights with any doll, then fly with STARMIE | Two flights with whatever doll you like, then the Starmie one |
 | Cresselia only on flight 12: better change area     | Nothing close enough: go to another area and back             |
+
+## Co-op
+
+On a co-op server the mod makes no predictions, and the panel says so. There the server picks the island with its own seed, and the players' games only get that seed after they land. Use the mod in your solo world.
 
 ## How it works
 

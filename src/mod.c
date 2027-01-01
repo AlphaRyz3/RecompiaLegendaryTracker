@@ -70,13 +70,21 @@ static struct {
   uint64_t steps, ns;
 } job; /* 0 none, 1 the story, 2 a flight, 3 a flight again */
 static int key_was_down,
-    usable = -1; /* usable: the game version is the known one, -1 not looked yet */
+    usable = -1, /* usable: the game version is the known one, -1 not looked yet */
+    coop = -1;   /* coop: this is a player's game on a co-op server, -1 not looked yet */
 
 static uint64_t clock_ns(void) {
   return MT_HOST_HAS(H, time_ns) && H->time_ns ? H->time_ns() : H->frame() * (SECOND / 60);
 }
 static int peek(uint64_t a, void *o, size_t n) {
   return H->mem_read(a, o, n) == MT_OK;
+}
+/* On a co-op server the server's own game makes the island, with a seed the players only get once
+ * they have landed. Recompia keeps a player's game on a server apart from the solo one by its save
+ * folder. In Link Play the guest's seed is sent along with the trip, so nothing changes there. */
+static int on_a_server(MtMod *m) {
+  const char *dir = MT_HOST_HAS(H, save_dir) && H->save_dir ? H->save_dir(m) : NULL;
+  return dir && strstr(dir, "world-client-save");
 }
 static int is_unlocked(int l) {
   int b = LEGENDARY[l].bit;
@@ -495,6 +503,15 @@ static uint32_t advice(MtMod *m, char *o, size_t n) {
       up[k] = (char)((s)[k] >= 'a' && (s)[k] <= 'z' ? (s)[k] - 32 : (s)[k]); \
     up[k] = 0;                                                               \
   } while (0)
+  if (coop > 0) {
+    snprintf(
+        o,
+        n,
+        "No predictions on a co-op server: the islands come from the server's seed, which this mod "
+        "cannot read."
+    );
+    return LILAC;
+  }
   if (usable < 0) {
     snprintf(o, n, "Starting...");
     return LILAC;
@@ -775,9 +792,10 @@ static void save_report(MtMod *mod) {
   fprintf(f, "%s, Modtopia API %x\n", H->host_name, (unsigned)H->api_version);
   fprintf(
       f,
-      "frame %llu, game known %d, overlay %d, speed %s, hide owned %d\n\n",
+      "frame %llu, game known %d, co-op server %d, overlay %d, speed %s, hide owned %d\n\n",
       (unsigned long long)H->frame(),
       usable,
+      coop,
       H->config_bool(mod, "overlay"),
       effort ? effort : "?",
       H->config_bool(mod, "hide_owned")
@@ -873,10 +891,16 @@ static int on_frame(MtMod *mod, const MtEvent *ev, void *user) {
     asleep = 1;
     return MT_EVENT_CONTINUE;
   }
+  if (coop < 0) {
+    coop = on_a_server(mod);
+    if (coop) {
+      note(H, mod, MT_LOG_INFO, "co-op server: no predictions");
+    }
+  }
   if (usable < 1 && !(ev->frame % 60)) {
     usable = game_is_known(H->mem_read);
   }
-  if (usable > 0) {
+  if (usable > 0 && !coop) {
     uint64_t now = clock_ns();
     if (asleep) { /* the game went on in the meantime: read it again and recheck the results */
       drop_job();
